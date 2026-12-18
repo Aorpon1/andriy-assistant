@@ -14,6 +14,13 @@ clear    = 0.4;    // зазор, щоб камера влізла
 wall     = 1.6;    // товщина стінок
 L        = 27;     // довжина рамки від заду до носа
 
+// ---------- Друга (верхня) камера ----------
+top_cam      = true;   // true = є верхня камера, false = прибрати
+cam2_size    = 21;     // розмір верхньої камери (21 x 21)
+cam2_nose    = 4;      // зріз верхнього переднього кута верхньої рамки
+cam2_hole_d  = 2.2;    // отвір M2 для кріплення верхньої камери (з обох боків)
+cam2_hole_z  = 19;     // його відстань від заду рамки
+
 // ---------- «Ніс» спереду (напівтрикутник) ----------
 nose_top = 6;      // зріз верхнього переднього кута
 nose_bot = 3;      // зріз нижнього переднього кута
@@ -47,22 +54,28 @@ cw = cam_size + clear;   // внутрішній розмір
 ow = cw + 2*wall;        // зовнішня ширина (X)
 oh = cw + 2*wall;        // зовнішня висота (Y)
 
-// Профіль збоку (площина Z-Y): прямокутник зі зрізаними передніми кутами
-module side_profile() {
-    polygon([[0,-oh/2],[L-nose_bot,-oh/2],[L,-oh/2+nose_bot],
-             [L,oh/2-nose_top],[L-nose_top,oh/2],[0,oh/2]]);
+// Профіль збоку (площина Z-Y): прямокутник висотою h зі зрізаними передніми кутами
+module side_profile(h, nt, nb) {
+    polygon([[0,-h/2],[L-nb,-h/2],[L,-h/2+nb],
+             [L,h/2-nt],[L-nt,h/2],[0,h/2]]);
 }
 
-module frame() {
+// Одна рамка: внутрішній розмір c, зрізи носа nt (верх) і nb (низ)
+module frame(c, nt, nb) {
+    o = c + 2*wall;
     difference() {
-        // видавлюємо профіль по ширині (X)
         // multmatrix переставляє осі: профіль (u,v) -> (Z,Y), видавлення -> X
-        multmatrix([[0,0,1,-ow/2],[0,1,0,0],[1,0,0,0],[0,0,0,1]])
-            linear_extrude(ow) side_profile();
+        multmatrix([[0,0,1,-o/2],[0,1,0,0],[1,0,0,0],[0,0,0,1]])
+            linear_extrude(o) side_profile(o, nt, nb);
         // порожнина під камеру, наскрізна вперед-назад
-        translate([-cw/2,-cw/2,-1]) cube([cw,cw,L+2]);
+        translate([-c/2,-c/2,-1]) cube([c,c,L+2]);
     }
 }
+
+// Верхня рамка стоїть на нижній і ділить з нею одну стінку
+cw2 = cam2_size + clear;
+ow2 = cw2 + 2*wall;
+top_y = oh/2 + ow2/2 - wall;   // центр верхньої рамки по висоті
 
 // Отвори кріплення камери — наскрізь через обидві бокові стінки
 module mount_holes() {
@@ -103,11 +116,15 @@ module side(sign, with_gear) {
 
 difference() {
     union() {
-        frame();
+        frame(cw, nose_top, nose_bot);
+        if (top_cam) translate([0, top_y, 0]) frame(cw2, cam2_nose, 0);
         side(+1, true);    // шестерня праворуч
         side(-1, false);   // проста вісь ліворуч
     }
     mount_holes();
+    // отвір кріплення верхньої камери, наскрізь через обидві стінки
+    if (top_cam) translate([0, top_y, cam2_hole_z]) rotate([0,90,0])
+        cylinder(d = cam2_hole_d, h = ow2 + 2, center = true);
     translate([0,0,axle_z]) rotate([0,90,0])
         cylinder(d = screw_d, h = ow + 40, center = true);
 }
