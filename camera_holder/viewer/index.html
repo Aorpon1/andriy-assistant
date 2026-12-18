@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Тримач камери 3D</title>
+<meta name="claude:search" content="Інтерактивний 3D-переглядач моделі тримача камери: квадратна кліть з осями з боків і шестернею для нахилу. Модель можна обертати пальцем або мишкою, наближати і віддаляти. Схоже на переглядач STL-файлів для 3D-друку.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;500&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#0a2540;--ink:#fff;--sky:#8fd3ff;--pink:#ff5c8a}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Hanken Grotesk",system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+header{padding:16px 20px 8px}
+h1{margin:0;font-weight:300;font-size:clamp(26px,5vw,40px);line-height:1.05}
+p{margin:6px 0 0;color:var(--sky);font-size:15px}
+#view{flex:1;position:relative;touch-action:none}
+#view canvas{display:block;width:100%;height:100%}
+#status{position:absolute;inset:0;display:grid;place-items:center;color:var(--sky)}
+nav{display:flex;flex-wrap:wrap;gap:8px;padding:10px 20px 16px}
+button{font:inherit;font-size:16px;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--sky);background:transparent;color:var(--ink);cursor:pointer}
+button[aria-pressed=true]{background:var(--pink);border-color:var(--pink)}
+button:focus-visible{outline:3px solid var(--sky);outline-offset:2px}
+</style>
+</head>
+<body>
+<header>
+<h1>Тримач камери з шестернею</h1>
+<p>Крути пальцем або мишкою · два пальці / колесо — наблизити · розміри приблизні</p>
+</header>
+<div id="view"><div id="status">Завантаження моделі…</div></div>
+<nav>
+<button id="spin" aria-pressed="true">Автообертання</button>
+<button id="reset">Скинути вид</button>
+<button id="wire" aria-pressed="false">Каркас</button>
+</nav>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/STLLoader.js"></script>
+<script>
+{
+const box = document.getElementById('view'), status = document.getElementById('status');
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+box.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0a2540);
+const cam = new THREE.PerspectiveCamera(40,1,0.1,1000);
+scene.add(new THREE.HemisphereLight(0xffffff,0x334466,0.9));
+const sun = new THREE.DirectionalLight(0xffffff,0.8); sun.position.set(40,60,50); scene.add(sun);
+const controls = new THREE.OrbitControls(cam, renderer.domElement);
+controls.enableDamping = true; controls.autoRotate = true; controls.autoRotateSpeed = 2;
+const mat = new THREE.MeshStandardMaterial({color:0x8fd3ff,roughness:0.55,metalness:0.1});
+const grid = new THREE.GridHelper(60,30,0x2d5a85,0x16395c); scene.add(grid);
+const home = new THREE.Vector3(38,30,44);
+function reset(){cam.position.copy(home);controls.target.set(0,0,0);controls.update();}
+function size(){const w=box.clientWidth,h=box.clientHeight;renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();}
+const ro = new ResizeObserver(size); ro.observe(box);
+new THREE.STLLoader().load('model.stl', g => {
+  g.rotateX(-Math.PI/2);           // OpenSCAD Z вгору → Three.js Y вгору
+  g.computeBoundingBox(); const c = new THREE.Vector3(); g.boundingBox.getCenter(c);
+  g.translate(-c.x,-c.y,-c.z);
+  grid.position.y = g.boundingBox.min.y - c.y - 0.5;
+  scene.add(new THREE.Mesh(g, mat));
+  status.remove(); reset();
+}, undefined, () => { status.textContent = 'Не вдалося завантажити модель'; });
+if (matchMedia('(prefers-reduced-motion: reduce)').matches) controls.autoRotate = false;
+const spin = document.getElementById('spin'), wire = document.getElementById('wire');
+spin.setAttribute('aria-pressed', controls.autoRotate);
+spin.onclick = () => { controls.autoRotate = !controls.autoRotate; spin.setAttribute('aria-pressed', controls.autoRotate); };
+wire.onclick = () => { mat.wireframe = !mat.wireframe; wire.setAttribute('aria-pressed', mat.wireframe); };
+document.getElementById('reset').onclick = reset;
+reset(); size();
+(function loop(){ requestAnimationFrame(loop); controls.update(); renderer.render(scene,cam); })();
+}
+</script>
+</body>
+</html>
